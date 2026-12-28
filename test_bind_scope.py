@@ -84,6 +84,17 @@ class Tests(unittest.TestCase):
         self.assertEqual(parse_ss("ESTAB 0 0 [::1]:53 [::1]:4444", "udp", 6),
                          {("udp", "::1", 53)})
 
+    def test_ss_interface_scoped_ipv4(self):
+        e = parse_ss("UNCONN 0 0 127.0.0.53%lo:53 0.0.0.0:*", "udp", 4)
+        self.assertEqual(e, {("udp", "127.0.0.53%lo", 53)})
+        captured = document(set(), e)["endpoints"][0]
+        self.assertEqual(captured["scope"], "interface-bound")
+
+    def test_interface_wildcard_not_global(self):
+        old = doc(("udp", "0.0.0.0%eth0", 53))
+        new = doc(("udp", "0.0.0.0", 53))
+        self.assertEqual(len(review(old, new)["wildcard_added_after_specific"]), 1)
+
     def test_ss_bad_row(self):
         with self.assertRaises(ValueError):
             parse_ss("garbage", "tcp", 4)

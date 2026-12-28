@@ -76,6 +76,7 @@ can reveal infrastructure. The tool records no process names or remote peers.
 ## What the evidence means
 
 - Added/removed endpoint keys are protocol, normalized IP address and port.
+  Interface zones reported by the OS are preserved; an interface-bound wildcard is not a global wildcard.
   Duplicate socket rows are collapsed; process or socket counts aren't audited.
 - A newly added wildcard after an existing specific bind of the same family
   is highlighted even if the old specific bind remains. A newly added
@@ -97,7 +98,7 @@ can reveal infrastructure. The tool records no process names or remote peers.
 validation and CLI tests. `python smoke_native.py` opens temporary
 loopback-only TCP and UDP sockets and checks the actual native collector;
 it sends no packets. CI runs both on Ubuntu 24.04 and Windows Server 2022.
-Locally, the 20 deterministic tests passed on Debian 13 / Python 3.12.
+Locally, the 22 deterministic tests passed on Debian 13 / Python 3.12.
 The cloud lab denied netlink operations, so native collection was not
 verified there; the CLI returned 2 and emitted no snapshot. Hosted runner results
 are visible in Actions. This is not a Windows 11 or production security test.

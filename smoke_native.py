@@ -18,7 +18,9 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp:
         tcp_port, udp_port = tcp.getsockname()[1], udp.getsockname()[1]
         args = [sys.executable, str(ROOT / "bind_scope.py"), "capture",
                 "--port", str(tcp_port), "--port", str(udp_port)]
-        p = subprocess.run(args, check=True, capture_output=True, timeout=130)
+        p = subprocess.run(args, capture_output=True, timeout=130)
+        if p.returncode:
+            raise RuntimeError(f"native collector exited {p.returncode}: {p.stderr.decode(errors='replace')}")
         filters, endpoints = snapshot(json.loads(p.stdout))
         assert filters == {tcp_port, udp_port}, filters
         assert ("tcp", "127.0.0.1", tcp_port) in endpoints

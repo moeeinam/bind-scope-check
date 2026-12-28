@@ -5,6 +5,7 @@ import argparse
 import ipaddress
 import json
 import platform
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -13,22 +14,29 @@ MAX_BYTES = 5 * 1024 * 1024
 Endpoint = tuple[str, str, int]
 
 
+def ip_parts(address: str) -> tuple[ipaddress.IPv4Address | ipaddress.IPv6Address, str]:
+    host, sep, zone = address.partition("%")
+    if sep and not re.fullmatch(r"[A-Za-z0-9_.:@-]{1,64}", zone):
+        raise ValueError("invalid interface zone")
+    try:
+        return ipaddress.ip_address(host), zone
+    except ValueError as exc:
+        raise ValueError("invalid numeric IP address") from exc
+
+
 def endpoint(protocol: object, address: object, port: object) -> Endpoint:
     if protocol not in ("tcp", "udp") or not isinstance(address, str):
         raise ValueError("invalid protocol or address")
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError("port must be an integer from 1 to 65535")
-    ip = ipaddress.ip_address(address)
-    if "%" in address:
-        if ip.version != 6 or not ip.scope_id:
-            raise ValueError("invalid IPv6 scope")
-    return protocol, str(ip), port
+    ip, zone = ip_parts(address)
+    return protocol, str(ip) + ("%" + zone if zone else ""), port
 
 
 def row(e: Endpoint) -> dict:
     proto, addr, port = e
-    ip = ipaddress.ip_address(addr)
-    scope = "wildcard" if ip.is_unspecified else (
+    ip, zone = ip_parts(addr)
+    scope = "interface-bound" if zone else "wildcard" if ip.is_unspecified else (
         "loopback" if ip.is_loopback else "specific"
     )
     return {"protocol": proto, "address": addr, "port": port, "scope": scope}
@@ -82,7 +90,7 @@ def parse_ss(text: str, proto: str, family: int) -> set[Endpoint]:
         if addr == "*":
             addr = "0.0.0.0" if family == 4 else "::"
         e = endpoint(proto, addr, int(port))
-        if ipaddress.ip_address(e[1]).version != family:
+        if ip_parts(e[1])[0].version != family:
             raise ValueError("ss address family mismatch")
         found.add(e)
     return found
@@ -130,7 +138,10 @@ def collect(system: str) -> set[Endpoint]:
         result = set()
         for family in (4, 6):
             for proto, flags in (("tcp", "-lt"), ("udp", "-au")):
-                result |= parse_ss(run(["ss", "-H", "-n", f"-{family}", flags]), proto, family)
+                try:
+                    result |= parse_ss(run(["ss", "-H", "-n", f"-{family}", flags]), proto, family)
+                except ValueError as exc:
+                    raise ValueError(f"IPv{family} {proto}: {exc}") from exc
         return result
     if system == "Windows":
         return parse_windows(run([
@@ -154,14 +165,14 @@ def review(before: object, after: object) -> dict:
     widened = []
     for e in sorted(added):
         proto, address, port = e
-        ip = ipaddress.ip_address(address)
-        if not ip.is_unspecified:
+        ip, zone = ip_parts(address)
+        if not ip.is_unspecified or zone:
             continue
         previous = [
             x for x in sorted(old)
             if x[0] == proto and x[2] == port
-            and ipaddress.ip_address(x[1]).version == ip.version
-            and not ipaddress.ip_address(x[1]).is_unspecified
+            and ip_parts(x[1])[0].version == ip.version
+            and (not ip_parts(x[1])[0].is_unspecified or ip_parts(x[1])[1])
         ]
         if previous:
             widened.append({"before": [row(x) for x in previous], "added_wildcard": row(e)})
