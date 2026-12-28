@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "ports": [8080],
+  "endpoints": [
+    {"protocol": "tcp", "address": "127.0.0.1", "port": 8080}
+  ]
+}
